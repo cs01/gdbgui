@@ -17,6 +17,7 @@ from typing import List, Optional
 from gdbgui import __version__
 from gdbgui.server.app import app, socketio
 from gdbgui.server.constants import DEFAULT_GDB_EXECUTABLE, DEFAULT_HOST, DEFAULT_PORT
+from gdbgui.server.http_util import parse_allowed_hosts
 from gdbgui.server.server import run_server
 
 
@@ -115,6 +116,12 @@ def get_parser():
 
     security.add_argument("--user", help="Username when authenticating")
     security.add_argument("--password", help="Password when authenticating")
+    security.add_argument(
+        "--allowed-hosts",
+        help="Comma-separated additional host names accepted in the Host header. "
+        "IP addresses and localhost are always accepted.",
+        default="",
+    )
     security.add_argument(
         "--key",
         default=None,
@@ -216,6 +223,7 @@ def main():
     app.config["gdbgui_auth_user_credentials"] = get_gdbgui_auth_user_credentials(
         args.auth_file, args.user, args.password
     )
+    app.config["gdbgui_allowed_hosts"] = parse_allowed_hosts(args.allowed_hosts)
     app.config["project_home"] = args.project
     if args.remap_sources:
         try:
