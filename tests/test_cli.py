@@ -49,3 +49,13 @@ def test_cli_help(monkeypatch):
     ):
         run_gdbgui_cli(["--help"])
     mock_exit.assert_called_once_with(0)
+
+
+def test_cli_allowed_hosts():
+    args = gdbgui.cli.get_parser().parse_args(
+        ["--allowed-hosts", "debug.example.test, proxy.example.test:8443"]
+    )
+    assert gdbgui.cli.parse_allowed_hosts(args.allowed_hosts) == [
+        "debug.example.test",
+        "proxy.example.test",
+    ]

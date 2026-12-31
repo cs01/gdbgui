@@ -1,16 +1,61 @@
 import binascii
+import ipaddress
 import logging
 import os
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import Response, abort, current_app, jsonify, request, session
 
 logger = logging.getLogger(__file__)
 
 
+def normalize_allowed_host(host):
+    if not host or any(ch.isspace() or ch in "/\\?#@" for ch in host):
+        return None
+    try:
+        parsed = urlsplit("//" + host)
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return None
+        parsed.port
+    except ValueError:
+        return None
+    return parsed.hostname.lower()
+
+
+def parse_allowed_hosts(value):
+    hosts = []
+    for host in value.split(","):
+        normalized = normalize_allowed_host(host.strip())
+        if normalized and normalized not in hosts:
+            hosts.append(normalized)
+    return hosts
+
+
 def add_csrf_token_to_session():
     if "csrf_token" not in session:
         session["csrf_token"] = binascii.hexlify(os.urandom(20)).decode("utf-8")
+
+
+def is_allowed_host(host):
+    hostname = normalize_allowed_host(host)
+    if hostname is None:
+        return False
+    if hostname == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        pass
+    allowed_hosts = current_app.config.get("gdbgui_allowed_hosts", [])
+    if isinstance(allowed_hosts, str):
+        allowed_hosts = [allowed_hosts]
+    return any(hostname == normalize_allowed_host(allowed) for allowed in allowed_hosts)
 
 
 def is_cross_origin(request):
@@ -21,15 +66,25 @@ def is_cross_origin(request):
     """
     origin = request.environ.get("HTTP_ORIGIN")
     host = request.environ.get("HTTP_HOST")
+    if not is_allowed_host(host):
+        return True
     if origin is None:
         # origin is sometimes omitted by the browser when origin and host are equal
         return False
 
-    if origin.startswith("http://"):
-        origin = origin.replace("http://", "")
-    elif origin.startswith("https://"):
-        origin = origin.replace("https://", "")
-    return host != origin
+    try:
+        parsed_origin = urlsplit(origin)
+        parsed_origin.port
+    except ValueError:
+        return True
+    if (
+        parsed_origin.scheme.lower() not in ("http", "https")
+        or not parsed_origin.netloc
+        or parsed_origin.username is not None
+        or parsed_origin.password is not None
+    ):
+        return True
+    return host.lower() != parsed_origin.netloc.lower()
 
 
 def csrf_protect(f):

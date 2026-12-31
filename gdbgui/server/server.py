@@ -3,6 +3,7 @@ import socket
 import webbrowser
 
 from .constants import DEFAULT_HOST, DEFAULT_PORT, colorize
+from .http_util import normalize_allowed_host
 
 try:
     from gdbgui.SSLify import SSLify, get_ssl_context  # noqa
@@ -46,6 +47,13 @@ def run_server(
     certificate=None,
 ):
     """Run the server of the gdb gui"""
+
+    if app is not None and host not in ("", "0.0.0.0", "::"):
+        bind_hostname = normalize_allowed_host(host)
+        if bind_hostname:
+            allowed_hosts = app.config.setdefault("gdbgui_allowed_hosts", [])
+            if bind_hostname not in allowed_hosts:
+                allowed_hosts.append(bind_hostname)
 
     kwargs = {}
     ssl_context = get_ssl_context(private_key, certificate)
